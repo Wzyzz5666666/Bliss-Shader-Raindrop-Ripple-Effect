@@ -1,1 +1,18 @@
-This shader pack is a modification of Bliss-Shader-main; some of its code utilizes SEUS and  Eclipse components, which constitutes a serious violation of the relevant licenses. It is provided for reference purposes only; downloading or distributing it in any way is strictly prohibited.
+Bliss Shader – Raindrop Ripple Effect
+
+Copyright (c) 2026 Wzyzz5666666
+
+This shader pack is an original modification based on Bliss-Shader,
+conceived and developed by the author. The rain ripple effect and
+related implementation ideas are the author's own work.
+
+You are welcome to use, study, and modify this pack for personal,
+non-commercial purposes, and to build upon its ideas in your own
+projects with attribution to the author.
+
+Some components are derived from SEUS and Eclipse. Those components
+remain subject to their respective original licenses and are not
+covered by the permissions above; please respect the original
+authors' terms when redistributing.
+
+This software is provided "as is", without warranty of any kind.
