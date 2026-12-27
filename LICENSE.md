@@ -3,8 +3,9 @@ Bliss Shader – Raindrop Ripple Effect
 Copyright (c) 2026 Wzyzz5666666
 
 This shader pack is an original modification based on Bliss-Shader,
-conceived and developed by the author. The rain ripple effect and
-related implementation ideas are the author's own work.
+conceived and developed by the author. The rain ripple effect, its
+implementation ideas, and all configuration parameters and presets
+are the author's own original work.
 
 You are welcome to use, study, and modify this pack for personal,
 non-commercial purposes, and to build upon its ideas in your own
