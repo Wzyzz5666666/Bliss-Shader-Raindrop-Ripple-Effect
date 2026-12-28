@@ -429,6 +429,7 @@ option.Puddle_Size = 水坑大小
 option.RIPPLE_INTENSITY = 涟漪强度
 option.RIPPLE_DIFFUSE_STRENGTH = 涟漪漫反射影响
 option.RIPPLE_SPEED = 涟漪速度
+option.RANDOM_GROUND_RIPPLES = 地面涟漪随机化
     option.RIPPLE_SMOOTHING = 涟漪平滑
 
 option.MATERIAL_AO = 材质环境光遮蔽
@@ -542,6 +543,7 @@ option.Puddle_Size.comment = 配置水坑大小.
 option.RIPPLE_INTENSITY.comment = 配置雨水涟漪的法线扰动强度.
 option.RIPPLE_DIFFUSE_STRENGTH.comment = 控制涟漪在直射光和天空散射光下的明暗变化。调低后波纹主要靠倒影和折射显现。
 option.RIPPLE_SPEED.comment = 配置雨水涟漪的播放速度.
+option.RANDOM_GROUND_RIPPLES.comment = 让地面积水中的雨圈错开出现，逐渐变换落点。关闭时恢复原有的循环动画。河流和湖面的涟漪不受影响。
     option.RIPPLE_SMOOTHING.comment = 平滑涟漪动画的像素边缘. §a性能消耗水平:§r 低.
 
 screen.Fog.comment = 配置和光线行进体积雾, 基于距离的雾气相关的设置.

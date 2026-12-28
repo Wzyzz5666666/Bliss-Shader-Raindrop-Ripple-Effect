@@ -480,6 +480,7 @@ option.Puddle_Size = Размера луж
 option.RIPPLE_INTENSITY = Интенсивность ряби
 option.RIPPLE_DIFFUSE_STRENGTH = Диффузное влияние ряби
 option.RIPPLE_SPEED = Скорость ряби
+option.RANDOM_GROUND_RIPPLES = Случайная рябь в лужах
 
 option.MATERIAL_AO = Материальная окружающая окклюзия
 
@@ -638,6 +639,7 @@ option.Puddle_Size.comment = Настройте размер лужиц
 option.RIPPLE_INTENSITY.comment = Настройте интенсивность ряби от дождя
 option.RIPPLE_DIFFUSE_STRENGTH.comment = Настройте влияние рельефа ряби на прямое рассеянное освещение. Меньшие значения оставляют эффект в основном в мокрых бликах.
 option.RIPPLE_SPEED.comment = Настройте скорость анимации ряби
+option.RANDOM_GROUND_RIPPLES.comment = Меняет места падения капель в лужах и сдвигает слои ряби по времени. При отключении возвращается исходный цикл. На реки и озёра не влияет.
 
 screen.Fog.comment = Настройте параметры, связанные с объемным туманом, нанесенным с помощью raymarched, или туманом, основанным на расстоянии
     option.VL_RENDER_RESOLUTION.comment = Настройте разрешение объемного тумана. §aНАГРУЗКА:§r высокая

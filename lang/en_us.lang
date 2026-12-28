@@ -446,6 +446,7 @@ option.Puddle_Size = Puddle Size Multiplier
 option.RIPPLE_INTENSITY = Ripple Intensity
 option.RIPPLE_DIFFUSE_STRENGTH = Ripple Diffuse Contribution
 option.RIPPLE_SPEED = Ripple Animation Speed
+option.RANDOM_GROUND_RIPPLES = Randomize Ground Ripples
     option.RIPPLE_SMOOTHING = Ripple Smoothing
 
 option.MATERIAL_AO = Material Ambient Occlusion
@@ -563,6 +564,7 @@ option.Puddle_Size.comment = Configure the size of the puddles.
 option.RIPPLE_INTENSITY.comment = Configure the strength of the rain ripple normal perturbation.
 option.RIPPLE_DIFFUSE_STRENGTH.comment = Control the contrast of ripples under sunlight and diffuse sky light. Lower values leave more of the ripple detail to reflections and refraction.
 option.RIPPLE_SPEED.comment = Configure how quickly rain ripples animate.
+option.RANDOM_GROUND_RIPPLES.comment = Stagger ripple layers and vary where rain hits puddles. Turn off for the original loop. Ripples on open water stay unchanged.
     option.RIPPLE_SMOOTHING.comment = Smooth pixel edges in the rain ripple animation. §aPERFORMANCE COST:§r low
 
 screen.Fog.comment = Configure settings related to the raymarched volumetric fog, or distance based fog.

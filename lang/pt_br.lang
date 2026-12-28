@@ -304,6 +304,7 @@ option.Puddle_Size = Ajuste do Tamanho das Poças
 option.RIPPLE_INTENSITY = Intensidade das Ondulações
 option.RIPPLE_DIFFUSE_STRENGTH = Influência Difusa das Ondulações
 option.RIPPLE_SPEED = Velocidade das Ondulações
+option.RANDOM_GROUND_RIPPLES = Ondulações aleatórias nas poças
 
 
 option.DOF_QUALITY=Profundidade de Campo
@@ -421,6 +422,7 @@ option.Puddle_Size.comment = Ajusta o tamanho das poças.
 option.RIPPLE_INTENSITY.comment = Ajusta a intensidade das ondulações da chuva.
 option.RIPPLE_DIFFUSE_STRENGTH.comment = Ajusta quanto o relevo das ondulações afeta a iluminação difusa direta. Valores menores concentram o efeito nos realces molhados.
 option.RIPPLE_SPEED.comment = Ajusta a velocidade das ondulações da chuva.
+option.RANDOM_GROUND_RIPPLES.comment = Varia os pontos de impacto da chuva nas poças e intercala as camadas de ondulações. Desative para voltar à animação original. Não afeta rios nem lagos.
 
 screen.Fog.comment = Ajustes relacionados à névoa volumétrica ou névoa distante.
     option.VL_RENDER_RESOLUTION.comment = Ajuste a resolução da névoa volumétrica. §aCUSTO DE PERFORMANCE:§r Alto
