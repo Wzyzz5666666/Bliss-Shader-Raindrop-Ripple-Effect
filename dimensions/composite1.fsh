@@ -57,6 +57,9 @@ uniform int hideGUI;
 uniform sampler2D noisetex; //noise
 uniform sampler2D depthtex0;
 uniform sampler2D depthtex1;
+#ifndef RAIN_SPLASH_REFLECTIONS
+uniform sampler2D colortex18;
+#endif
 // uniform sampler2D depthtex2;
 
 // #ifdef DISTANT_HORIZONS
@@ -71,7 +74,7 @@ uniform sampler2D colortex3; //filtered shadowmap(VPS)
 // uniform sampler2D colortex4; //LUT(rgb), quarter res depth(alpha)
 uniform sampler2D colortex5; //TAA buffer/previous frame
 uniform sampler2D colortex6; //Noise
-uniform sampler2D colortex7; //water?
+uniform sampler2D colortex7; // opaque rain surface RGB, translucency ID in A
 uniform sampler2D colortex8; //Specular
 // uniform sampler2D colortex9; //Specular
 uniform sampler2D colortex10;
@@ -118,7 +121,6 @@ uniform float frameTimeCounter;
 
 uniform float rainStrength;
 uniform float wetness;
-uniform float noPuddleAreas;
 uniform int isEyeInWater;
 uniform ivec2 eyeBrightnessSmooth;
 
@@ -148,7 +150,17 @@ vec3 toScreenSpace(vec3 p) {
 #include "/lib/color_transforms.glsl"
 #include "/lib/waterBump.glsl"
 #include "/lib/sky_gradient.glsl"
+#define BLISS_GROUND_RIPPLES 1
 #include "/lib/rain_ripples.glsl"
+#undef BLISS_GROUND_RIPPLES
+
+#if defined OVERWORLD_SHADER && defined Puddles
+    #ifdef RAIN_SPLASH_EFFECT
+        uniform sampler2D blissRainRippleTex1;
+        uniform sampler2D blissRainRippleTex2;
+        uniform sampler2D blissRainRippleTex3;
+    #endif
+#endif
 
 #include "/lib/Shadow_Params.glsl"
 #include "/lib/Shadows.glsl"
@@ -528,8 +540,7 @@ void Emission(
 	vec3 Albedo,
 	float Emission
 ){
-	// if( Emission < 235.0/255.0 ) Lighting = mix(Lighting, Albedo * Emissive_Brightness, pow(Emission, Emissive_Curve)); // old method.... idk why
-	if( Emission < 255.0/255.0 ) Lighting += (Albedo * Emissive_Brightness) * pow(Emission, Emissive_Curve);
+	if (Emission > 0.0 && Emission < 254.5/255.0) Lighting += (Albedo * Emissive_Brightness) * pow(Emission, Emissive_Curve);
 }
 
 #include "/lib/indirect_lighting_effects.glsl"
@@ -743,6 +754,7 @@ vec3 ColorBoost(vec3 COLOR, float saturation){
 void main() {
 
 		vec3 DEBUG = vec3(1.0);
+		vec4 puddleSample = vec4(0.0);
 
 	////// --------------- SETUP STUFF --------------- //////
 		vec2 texcoord = gl_FragCoord.xy*texelSize;
@@ -805,7 +817,8 @@ void main() {
 
 	////// --------------- UNPACK MISC --------------- //////
 	
-		vec4 SpecularTex = texture2D(colortex8,texcoord);
+		// Emission is per-texel. Never filter LabPBR's 255 sentinel into a light.
+		vec4 SpecularTex = texelFetch2D(colortex8, ivec2(gl_FragCoord.xy), 0);
 		float LabSSS = clamp((-65.0 + SpecularTex.z * 255.0) / 190.0 ,0.0,1.0);	
 
 		vec4 normalAndAO = texture2D(colortex15,texcoord);
@@ -830,7 +843,8 @@ void main() {
 
 	////// --------------- MASKS/BOOLEANS --------------- //////
 
-		float translucent_alpha = texture2D(colortex7,texcoord).a;
+		vec4 surfaceData = texelFetch2D(colortex7, ivec2(gl_FragCoord.xy), 0);
+		float translucent_alpha = surfaceData.a;
 		bool iswater = translucent_alpha > 0.99;
 		bool lightningBolt = abs(dataUnpacked1.w-0.5) <0.01;
 		bool isLeaf = abs(dataUnpacked1.w-0.55) <0.01;
@@ -988,24 +1002,72 @@ void main() {
 
 		feetPlayerPos += gbufferModelViewInverse[3].xyz;
 
-		// Rain ripple normals are deliberately kept for the specular path, where
-		// the moving rings catch the sun/sky highlight.  Using the same high
-		// frequency normal for Bliss' steep diffuse curve produces dark rings in
-		// otherwise unlit areas, unlike interactionT's wet-surface response.
+		// AO, GI, material and shadow normals stay independent of moving water.
 		float puddleWet = 0.0;
+		float rainContrast = 0.0;
 		vec3 diffuseNormal = slopednormal;
+		vec3 puddleNormal = normal;
+		bool resolvePuddle = !isDHrange && translucent_alpha <= 0.0 && (SpecularTex.a <= 0.0 || SpecularTex.a >= 1.0);
 		#if defined OVERWORLD_SHADER && defined Puddles
-			if (!iswater && !isPortal && !entities && !isLeaf && !hand && !isBeacon && !isGrass) {
-				vec3 puddleWorldPosition = feetPlayerPos + cameraPosition;
-				vec3 puddleWorldNormal = normalize(viewToWorld(FlatNormals));
-				float puddleSkyExposure = BlissRainSkyExposure(lightmap.y);
-				puddleWet = BlissPuddleMask(puddleWorldPosition, puddleSkyExposure, max(wetness, rainStrength) * noPuddleAreas, puddleWorldNormal.y);
-				float puddleCoverage = smoothstep(0.05, 0.45, puddleWet);
-				float diffuseRippleWeight = mix(1.0, RIPPLE_DIFFUSE_STRENGTH, puddleCoverage);
-				diffuseNormal = normalize(mix(puddleWorldNormal, slopednormal, diffuseRippleWeight));
+			float rainAmount = BlissGroundRainAmount(wetness, rainStrength);
+			if (rainAmount > 0.001 && !iswater && !isPortal && !entities && !isLeaf && !hand && !isBeacon && !isGrass) {
+				vec3 ground = normalize(viewToWorld(FlatNormals));
+				vec3 wp = feetPlayerPos + cameraPosition;
+				float exposure = rainAmount * BlissRainSkyExposure(lightmap.y) * saturate(ground.y * 0.5 + 0.5);
+				float profile;
+				#ifdef RAIN_SPLASH_EFFECT
+				if (!isDHrange && translucent_alpha == 0.0 && surfaceData.r > 0.0) {
+					vec2 surface = BlissReadRainSurface(surfaceData.rgb);
+					puddleWet = surface.x;
+					profile = saturate(puddleWet / max(exposure, 0.001));
+					// Trace the pixel back to the original face, not the displaced wood/stone.
+					// The vertex shader adds TAA jitter AFTER applying render scale.
+					vec3 facePos = viewPos;
+					#ifdef TAA_UPSCALING
+						facePos = toScreenSpace(vec3((texcoord - TAA_Offset * texelSize * 0.5) / RENDER_SCALE, z));
+					#endif
+					facePos *= 1.0 + surface.y / min(facePos.z, -0.001);
+					wp = viewToWorld(facePos) + gbufferModelViewInverse[3].xyz + cameraPosition;
+				} else
+				#endif
+				{
+					// Transparent objects can replace the terrain record. Keep the original fallback.
+					profile = exposure > 0.001 ? BlissPuddleNoise(wp) : 0.0;
+					puddleWet = profile * exposure;
+				}
+				if (puddleWet > 0.001) {
+					float flatten = smoothstep(0.05, 0.45, puddleWet);
+					diffuseNormal = normalize(mix(ground, slopednormal, mix(1.0, RIPPLE_DIFFUSE_STRENGTH, flatten)));
+					#ifdef RAIN_SPLASH_EFFECT
+						if (RIPPLE_INTENSITY > 0.0 && !isDHrange && ground.y > 0.01) {
+							vec3 wave = BlissRainRippleNormal(wp, profile, blissRainRippleTex1, blissRainRippleTex2, blissRainRippleTex3, 1.0);
+							float film = saturate(profile * exposure);
+							// Rain slopes are anchored to world XZ, independent of a block's UV rotation.
+							vec3 slope = vec3(wave.x, 0.0, wave.y) * film * ground.y;
+							slope -= ground * dot(ground, slope);
+							// A thin film still redirects skylight when SSR sees a uniform sky
+							// or Fresnel is very small. Use the signed wave slope, never AO.
+							vec2 lightAxis = WsunVec.xz;
+							float axisLength = length(lightAxis);
+							lightAxis = axisLength > 0.001 ? lightAxis / axisLength : vec2(1.0, 0.0);
+							float tilt = dot(slope.xz, lightAxis);
+							float strength = min(0.20, RIPPLE_DIFFUSE_STRENGTH);
+							rainContrast = strength * tilt * inversesqrt(0.0064 + dot(slope, slope));
+							puddleNormal = normalize(normal + slope);
+							diffuseNormal = normalize(diffuseNormal + (puddleNormal - normal) * RIPPLE_DIFFUSE_STRENGTH);
+							// The solid pass already mixed in the base coverage. Only add the local rain increment.
+							float extra = saturate((film - puddleWet) / max(1.0 - puddleWet, 0.001));
+							SpecularTex.r = mix(SpecularTex.r, 1.0, extra);
+							#ifdef Refraction
+								if (resolvePuddle && SpecularTex.g < 0.9)
+									puddleSample.w = BlissFilmOffset(viewPos, feetPlayerPos_normalized, normal, puddleNormal, film);
+							#endif
+						}
+					#endif
+				}
 			}
 		#endif
-	
+
 	////////////////////////////////////////////////////////////////////////////////////
 	/////////////////////////////	MAJOR LIGHTSOURCE STUFF 	////////////////////////
 	////////////////////////////////////////////////////////////////////////////////////
@@ -1289,7 +1351,13 @@ void main() {
 
 		// GTAO
 		#if indirect_effect == 2
+			// Keep GTAO's sky calibration without discarding the local block light.
 			Indirect_lighting = AmbientLightColor/2.5;
+			#ifdef OVERWORLD_SHADER
+				// The low byte is blue albedo. Do not let it light level-zero blocks.
+				float blockLevel = floor(floor(data.z * 65535.0 + 0.5) / 256.0) / 255.0;
+				Indirect_lighting += BlissBlockLight(vec3(TORCH_R,TORCH_G,TORCH_B), blockLevel);
+			#endif
 
 			vec2 r2 = fract(R2_samples((frameCounter%40000) + frameCounter*2) + bnoise);
 			if (!hand && !isBeacon) AO = ambient_occlusion(vec3(texcoord/RENDER_SCALE-TAA_Offset*texelSize*0.5,z), viewPos, worldToView(slopednormal), r2) * vec3(1.0);
@@ -1343,13 +1411,16 @@ void main() {
 		#endif
 
 		gl_FragData[0].rgb = (Indirect_lighting + Direct_lighting) * albedo;
+		#if defined OVERWORLD_SHADER && defined Puddles && defined RAIN_SPLASH_EFFECT
+			// Surface response only. Leave material emission and reflected light unchanged.
+			gl_FragData[0].rgb *= 1.0 + rainContrast;
+		#endif
 
 		#if defined OVERWORLD_SHADER && defined Puddles
-			if (!iswater && !isPortal && !entities && !isLeaf && !hand && !isBeacon && !isGrass) {
-				if (puddleWet > 0.001) {
-					vec2 puddleNoises = vec2(noise, R2_dither());
-					DoPuddleSpecularReflections(gl_FragData[0].rgb, viewPos, feetPlayerPos_normalized, puddleNoises, normal, WsunVec, DirectLightColor * Shadows, albedo, SpecularTex.r, SpecularTex.g, puddleWet);
-				}
+			if (puddleWet > 0.001) {
+				DoPuddleSpecularReflections(gl_FragData[0].rgb, viewPos, feetPlayerPos_normalized, noise_2,
+					puddleNormal, WsunVec, DirectLightColor * Shadows, albedo, SpecularTex.r, SpecularTex.g,
+					resolvePuddle, puddleSample.xyz);
 			}
 		#endif
 
@@ -1417,11 +1488,21 @@ void main() {
 			gl_FragData[1].a = gl_FragData[1].a*Clouds.a*Clouds.a*Clouds.a;
 		}
 
-/* DRAWBUFFERS:32 */
+		#if defined OVERWORLD_SHADER && defined Puddles && DEBUG_VIEW == debug_OFF
+			/* RENDERTARGETS:3,2,13 */
+			gl_FragData[2] = puddleSample;
+		#else
+			/* DRAWBUFFERS:32 */
+		#endif
 
 	#else
 
-/* DRAWBUFFERS:3 */
+		#if defined OVERWORLD_SHADER && defined Puddles && DEBUG_VIEW == debug_OFF
+			/* RENDERTARGETS:3,13 */
+			gl_FragData[1] = puddleSample;
+		#else
+			/* DRAWBUFFERS:3 */
+		#endif
 
 	#endif
 }

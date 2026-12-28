@@ -67,7 +67,11 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
 
     float emissive = 0.0;
     #if EMISSIVE_TYPE > 0
-        if (blockID == 10005) emissive = 0.5;
+        if (blockID == 10005 || blockID == 10011) emissive = 0.5;
+        #if !defined TORCH_FLICKER && (EMISSIVE_TYPE == 1 || EMISSIVE_TYPE == 2)
+            // The LOD pass has only the baked colour, so use the bright tip texels.
+            if (blockID == 10011) emissive = mix(0.5, 0.99, smoothstep(0.65, 0.95, max(albedo.r, albedo.b)));
+        #endif
     #endif
 
     vec4 packedSurface = vec4(VoxyEncodeNormal(normal), lightmap);

@@ -3,6 +3,18 @@
 
 uniform sampler2D rainNoiseTex;
 
+uniform float blissSnowFree;
+uniform float blissRainClimate;
+
+// Keep the terrain pass and the ripple pass on the same weather signal.
+float BlissGroundRainAmount(float wet, float rain) {
+    #ifdef BIOME_RAIN_LIMIT
+        return max(wet, rain) * blissRainClimate;
+    #else
+        return max(wet, rain) * blissSnowFree;
+    #endif
+}
+
 vec3 BlissRippleHash(vec3 position) {
     position = fract(position * vec3(0.1031, 0.1030, 0.0973));
     position += dot(position, position.yxz + 19.19);
@@ -49,6 +61,19 @@ float BlissPuddleMask(vec3 position, float skyExposure, float rainfall, float su
     float puddleField = BlissPuddleNoise(position);
     float groundSlope = saturate(surfaceSlope * 0.5 + 0.5);
     return puddleField * skyExposure * rainfall * groundSlope;
+}
+
+// Opaque colortex7 RGB is free until the fog pass. Alpha remains the
+// translucency ID. Store coverage and a signed view-Z correction in blocks.
+// R=0 means no terrain record. A valid record can explicitly say "dry".
+vec3 BlissPackRainSurface(float coverage, float deltaZ) {
+    float z = floor(clamp(deltaZ * 8192.0 + 32768.0, 0.0, 65535.0) + 0.5);
+    return vec3(1.0 + floor(saturate(coverage) * 254.0 + 0.5), mod(z, 256.0), floor(z / 256.0)) / 255.0;
+}
+
+vec2 BlissReadRainSurface(vec3 data) {
+    vec3 bytes = floor(data * 255.0 + 0.5);
+    return vec2((bytes.r - 1.0) / 254.0, (dot(bytes.gb, vec2(1.0, 256.0)) - 32768.0) / 8192.0);
 }
 
 float BlissRippleVoronoi(vec3 position, float randomSeed) {
@@ -126,21 +151,29 @@ vec3 BlissRainRippleAnimation(sampler2D rippleTexture, vec2 uv, float wet) {
     vec2 animationCoord = vec2(uv.x, mod(uv.y / 60.0, 1.0) - frame / 60.0);
     vec3 rippleNormal = texture2D(rippleTexture, animationCoord).rgb * 2.0 - 1.0;
     rippleNormal.y *= -1.0;
+    #if defined BLISS_GROUND_RIPPLES && defined RIPPLE_SMOOTHING
+        // A flat 8-bit normal alternates between 127 and 128. Reject that one
+        // quantization step before the wetness curve and the 7x slope gain.
+        float magnitude = max(abs(rippleNormal.x), abs(rippleNormal.y));
+        rippleNormal.xy *= smoothstep(1.01 / 255.0, 5.0 / 255.0, magnitude);
+    #endif
     rippleNormal.xy = pow(abs(rippleNormal.xy), vec2(2.0 - wet * wet * wet * 1.2)) * sign(rippleNormal.xy);
     return rippleNormal;
 }
 
 vec3 BlissRainRippleBilateral(sampler2D rippleTexture, vec2 uv, float wet) {
-    vec3 rippleNormal = BlissRainRippleAnimation(rippleTexture, uv, wet);
-
     #ifndef RIPPLE_SMOOTHING
-        return rippleNormal;
+        return BlissRainRippleAnimation(rippleTexture, uv, wet);
     #else
+    // One square frame spans 128 texels. Interpolate once, even with linear samplers.
+    vec2 grid = uv * 128.0 - 0.5;
+    vec2 interpolation = fract(grid);
+    uv = (floor(grid) + 0.5) / 128.0;
+    vec3 rippleNormal = BlissRainRippleAnimation(rippleTexture, uv, wet);
     vec2 texel = vec2(1.0 / 128.0, 0.0);
     vec3 rippleNormalRight = BlissRainRippleAnimation(rippleTexture, uv + texel.xy, wet);
     vec3 rippleNormalUp = BlissRainRippleAnimation(rippleTexture, uv + texel.yx, wet);
     vec3 rippleNormalUpRight = BlissRainRippleAnimation(rippleTexture, uv + texel.xx, wet);
-    vec2 interpolation = fract(uv * 128.0);
     vec3 lerpX = mix(rippleNormal, rippleNormalRight, interpolation.x);
     vec3 lerpX2 = mix(rippleNormalUp, rippleNormalUpRight, interpolation.x);
     return mix(lerpX, lerpX2, interpolation.y);

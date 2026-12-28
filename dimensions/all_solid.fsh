@@ -73,9 +73,6 @@ uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
 uniform float rainStrength;
 uniform sampler2D noisetex;//depth
-uniform sampler2D blissRainRippleTex1;
-uniform sampler2D blissRainRippleTex2;
-uniform sampler2D blissRainRippleTex3;
 uniform sampler2D depthtex0;
 
 #include "/lib/rain_ripples.glsl"
@@ -94,7 +91,6 @@ flat varying int SIGN;
 
 
 flat varying float HELD_ITEM_BRIGHTNESS;
-uniform float noPuddleAreas;
 
 
 // float interleaved_gradientNoise(){
@@ -315,7 +311,9 @@ void main() {
 	vec2 tempOffset=offsets[framemod8];
 
 	vec3 fragpos = toScreenSpace(gl_FragCoord.xyz*vec3(texelSize/RENDER_SCALE,1.0)-vec3(vec2(tempOffset)*texelSize*0.5,0.0));
-	vec3 worldpos = mat3(gbufferModelViewInverse) * fragpos  + gbufferModelViewInverse[3].xyz + cameraPosition;
+	// Interpolated geometry is unaffected by the POM depth written below.
+	vec3 worldpos = mat3(gbufferModelViewInverse) * pos + gbufferModelViewInverse[3].xyz + cameraPosition;
+	float rainSurfaceDeltaZ = 0.0;
 
     // #if defined DH_OVERDRAW_PREVENTION && defined DISTANT_HORIZONS
     //     // overdraw prevention
@@ -341,12 +339,19 @@ void main() {
 	float lightmap = clamp((lmtexcoord.w - 0.8) * 10.0, 0.0, 1.0);
 	float skyExposure = BlissRainSkyExposure(lmtexcoord.w);
 
-	float rainfall = max(wetness, rainStrength) * noPuddleAreas;
+	float rainfall = BlissGroundRainAmount(wetness, rainStrength);
 	float Puddle_shape = 0.;
 	bool isPortal = PORTAL > 0;
 	
 	#if defined Puddles && defined WORLD && !defined ENTITIES && !defined HAND
 		if (!isPortal) Puddle_shape = BlissPuddleMask(worldpos, skyExposure, rainfall, viewToWorld(normal).y);
+	#endif
+	// As the film fills the grooves, reduce parallax and its depth write together.
+	// Leave dry surfaces, walls and the existing texture detail slider alone.
+	float wetRelief = 1.0;
+	#if defined OVERWORLD_SHADER && defined Puddles && defined WORLD && !defined HAND && !defined ENTITIES
+		float pool = smoothstep(0.35, 0.85, Puddle_shape) * smoothstep(0.65, 0.95, viewToWorld(normal).y);
+		wetRelief = mix(1.0, PUDDLE_RELIEF, pool);
 	#endif
 
 	
@@ -368,21 +373,22 @@ void main() {
 
 		float depthmap = readNormal(vtexcoord.st).a;
 		float used_POM_DEPTH = 1.0;
+		float materialDepth = POM_DEPTH * wetRelief;
 
- 		if ( viewVector.z < 0.0 && depthmap < 0.9999 && depthmap > 0.00001) {	
+ 		if ( materialDepth > 0.0 && viewVector.z < 0.0 && depthmap < 0.9999 && depthmap > 0.00001) {	
 			// float noise = interleaved_gradientNoise_temp();
 			#ifdef Adaptive_Step_length
-				vec3 interval = (viewVector.xyz /-viewVector.z/MAX_OCCLUSION_POINTS * POM_DEPTH) * clamp(1.0-pow(depthmap,2),0.1,1.0);
+				vec3 interval = (viewVector.xyz /-viewVector.z/MAX_OCCLUSION_POINTS * materialDepth) * clamp(1.0-pow(depthmap,2),0.1,1.0);
 				used_POM_DEPTH = 1.0;
 			#else
-				vec3 interval = viewVector.xyz /-viewVector.z/MAX_OCCLUSION_POINTS*POM_DEPTH;
+				vec3 interval = viewVector.xyz /-viewVector.z/MAX_OCCLUSION_POINTS*materialDepth;
 			#endif
 			vec3 coord = vec3(vtexcoord.st , 1.0);
 
 			coord += interval * used_POM_DEPTH;
 
 			float sumVec = 0.5;
-			for (int loopCount = 0; (loopCount < MAX_OCCLUSION_POINTS) && (1.0 - POM_DEPTH + POM_DEPTH * readNormal(coord.st).a  ) < coord.p  && coord.p >= 0.0; ++loopCount) {
+			for (int loopCount = 0; (loopCount < MAX_OCCLUSION_POINTS) && (1.0 - materialDepth + materialDepth * readNormal(coord.st).a  ) < coord.p  && coord.p >= 0.0; ++loopCount) {
 				coord = coord + interval  * used_POM_DEPTH; 
 				sumVec += 1.0 * used_POM_DEPTH; 
 			}
@@ -397,6 +403,7 @@ void main() {
 			adjustedTexCoord = mix(fract(coord.st)*vtexcoordam.pq+vtexcoordam.st, adjustedTexCoord, max(dist-MIX_OCCLUSION_DISTANCE,0.0)/(MAX_OCCLUSION_DISTANCE-MIX_OCCLUSION_DISTANCE));
 
 			vec3 truePos = fragpos + sumVec*inverseMatrix(tbnMatrix)*interval;
+			rainSurfaceDeltaZ = pos.z - truePos.z;
 			// #ifdef Depth_Write_POM
 				gl_FragDepth = toClipSpace3(truePos).z;
 			// #endif
@@ -486,31 +493,18 @@ void main() {
 		#if defined HEIGTHMAP_DEPTH_OFFSET && !defined HAND
 			gl_FragDepth = gl_FragCoord.z;
 			vec3 truePos = fragpos;
-			truePos.z -= Heightmap * POM_DEPTH * (1.0 + ld(truePos.z));
+			truePos.z -= Heightmap * POM_DEPTH * wetRelief * (1.0 + ld(truePos.z));
+			rainSurfaceDeltaZ = pos.z - truePos.z;
 	
 			gl_FragDepth = toClipSpace3(truePos).z;
 		#endif
 		
 
-		normal = applyBump(tbnMatrix, NormalTex.xyz, 1.0 - Puddle_shape * Puddle_shape);
+		normal = applyBump(tbnMatrix, NormalTex.xyz, (1.0 - Puddle_shape * Puddle_shape) * wetRelief);
 	#endif
 
-	#if defined WORLD && defined Puddles && defined RAIN_SPLASH_EFFECT && !defined ENTITIES && !defined HAND
-		vec3 groundWorldNormal = normalize(viewToWorld(normal));
-		float groundRippleWet = Puddle_shape * clamp(groundWorldNormal.y, 0.0, 1.0);
-		if (!isPortal && groundRippleWet > 0.001) {
-			float rippleProfile = BlissPuddleNoise(worldpos);
-			vec3 rippleNormal = BlissRainRippleNormal(worldpos, rippleProfile, blissRainRippleTex1, blissRainRippleTex2, blissRainRippleTex3, 1.0);
-			groundRippleWet = rippleProfile * skyExposure * rainfall * saturate(groundWorldNormal.y * 0.5 + 0.5) * clamp(groundWorldNormal.y, 0.0, 1.0);
-			#ifdef MC_NORMAL_MAP
-			normal = BlissApplyRippleTangentNormal(normal, tbnMatrix, rippleNormal, groundRippleWet);
-			#else
-			groundWorldNormal = BlissApplyRippleNormal(groundWorldNormal, vec3(rippleNormal.x, 1.0, rippleNormal.y), groundRippleWet);
-			normal = normalize(worldToView(groundWorldNormal));
-			#endif
-		}
-	#endif
-	
+	// Leave rain waves out of the material normal used by shadows, AO and GI.
+
 	//////////////////////////////// 				////////////////////////////////
 	////////////////////////////////	SPECULAR	////////////////////////////////
 	//////////////////////////////// 				//////////////////////////////// 
@@ -527,13 +521,25 @@ void main() {
 			gl_FragData[2].a = 0.0;
 		#endif
 
+		float blockEmission = EMISSIVE;
+		#if !defined TORCH_FLICKER && (EMISSIVE_TYPE == 1 || EMISSIVE_TYPE == 2) && !defined HAND && !defined ENTITIES
+			// Vanilla torch sides use the top two rows of a ten-row face for the wick.
+			// Use the face UV before parallax and mip filtering, including on tilted wall torches.
+			if (blockID == 10011.0) {
+				float up = viewToWorld(normalMat.xyz).y;
+				float widthUV = clamp(fwidth(vtexcoord.y), 0.01, 0.4);
+				float tip = abs(up) > 0.7 ? float(up > 0.0) : clamp(0.5 + (0.20 - vtexcoord.y) / widthUV, 0.0, 1.0);
+				blockEmission = mix(EMISSIVE, 0.99, tip);
+			}
+		#endif
+
 		#if EMISSIVE_TYPE == 1
-			gl_FragData[2].a = EMISSIVE;
+			gl_FragData[2].a = blockEmission;
 		#endif
 
 		#if EMISSIVE_TYPE == 2
 			gl_FragData[2].a = SpecularTex.a;
-			if(SpecularTex.a <= 0.0) gl_FragData[2].a = EMISSIVE;
+			if(SpecularTex.a <= 0.0) gl_FragData[2].a = blockEmission;
 		#endif
 
 		#if EMISSIVE_TYPE == 3		
@@ -597,5 +603,8 @@ void main() {
 		
 	#endif
 	
-	gl_FragData[1].a = 0.0;
+	gl_FragData[1] = vec4(0.0);
+	#if defined OVERWORLD_SHADER && defined WORLD && defined Puddles && defined RAIN_SPLASH_EFFECT && !defined ENTITIES && !defined HAND
+		gl_FragData[1].rgb = BlissPackRainSurface(Puddle_shape, rainSurfaceDeltaZ);
+	#endif
 }

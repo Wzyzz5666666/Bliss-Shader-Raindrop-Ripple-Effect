@@ -322,7 +322,7 @@ void main() {
 
 		vec4 VolumetricFog2 = vec4(0,0,0,1);
 		#ifdef OVERWORLD_SHADER
-			if(!iswater) VolumetricFog2 = GetVolumetricFog(viewPos1, vec2(noise_1, noise_2), directLightColor, indirectLightColor);
+			if(!iswater) VolumetricFog2 = GetVolumetricFog(viewPos1, vec2(noise_1, noise_2), directLightColor, indirectLightColor, isEyeInWater == 0 && BlissOpenSky(z, DH_z));
 		#endif
 		
 		vec4 underwaterVlFog = vec4(0,0,0,1);

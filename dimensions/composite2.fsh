@@ -392,7 +392,7 @@ void main() {
 		////////////////////////////////////////////////////////////
 
 		#ifdef OVERWORLD_SHADER
-			vec4 VolumetricFog = GetVolumetricFog(viewPos0, vec2(noise_1,noise_2), directLightColor, indirectLightColor);
+			vec4 VolumetricFog = GetVolumetricFog(viewPos0, vec2(noise_1,noise_2), directLightColor, indirectLightColor, isEyeInWater == 0 && BlissOpenSky(z0, DH_z0));
 		#endif
 		
 		#if defined NETHER_SHADER || defined END_SHADER

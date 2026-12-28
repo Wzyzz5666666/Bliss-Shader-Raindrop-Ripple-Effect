@@ -301,7 +301,7 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
     Direct_lighting *= NdotL;
     
     #ifdef CLOUDS_SHADOWS
-     vec3 cloudShadow = GetCloudShadow(playerPos);
+     float cloudShadow = GetCloudShadow(playerPos);
      Direct_lighting *= cloudShadow;
      Specular_lighting *= cloudShadow;
     #endif
@@ -363,7 +363,7 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
         	vec3 previousPosition = mat3(gbufferModelViewInverse) * DH_toScreenSpace(rtPos) + gbufferModelViewInverse[3].xyz + cameraPosition-previousCameraPosition;
         	previousPosition = mat3(gbufferPreviousModelView) * previousPosition + gbufferPreviousModelView[3].xyz;
         	previousPosition.xy = projMAD(dhPreviousProjection, previousPosition).xy / -previousPosition.z * 0.5 + 0.5;
-        	if (previousPosition.x > 0.0 && previousPosition.y > 0.0 && previousPosition.x < 1.0 && previousPosition.x < 1.0) {
+        	if (previousPosition.x > 0.0 && previousPosition.y > 0.0 && previousPosition.x < 1.0 && previousPosition.y < 1.0) {
         		ssReflections.a = 1.0;
         		ssReflections.rgb = texture2D(colortex5, previousPosition.xy).rgb;
         	}

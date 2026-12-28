@@ -71,11 +71,25 @@ float fogPhase(float lightPoint){
 	return exponential;
 }
 
+#if defined DISTANT_HORIZONS && !defined VOXY
+uniform int dhRenderDistance;
+#endif
+
+// Only lift the indoor scattering mask on rays that escape both depth layers.
+bool BlissOpenSky(float sceneDepth, float lodDepth) {
+    #ifdef DISTANT_HORIZONS
+        return sceneDepth >= 1.0 && lodDepth >= 1.0;
+    #else
+        return sceneDepth >= 1.0;
+    #endif
+}
+
 vec4 GetVolumetricFog(
 	vec3 viewPosition,
 	vec2 dither,
 	vec3 LightColor,
-	vec3 AmbientColor
+	vec3 AmbientColor,
+	bool openSky
 ){
 
 	#ifndef TOGGLE_VL_FOG
@@ -104,8 +118,8 @@ vec4 GetVolumetricFog(
 		// actual loaded scene radius is vxRenderDistance (section radius * 32).
 		// Integrating to the projection range accumulates spatial/temporal noise
 		// through empty sky and makes the Voxy path flicker in low-res VL passes.
-		float voxyFogDistance = max(dhRenderDistance, far);
-		float maxLength = min(length(dVWorld), voxyFogDistance) / max(length(dVWorld), 1e-6);
+		float lodFogDistance = max(float(dhRenderDistance), far);
+		float maxLength = min(length(dVWorld), lodFogDistance) / max(length(dVWorld), 1e-6);
 		SAMPLECOUNT += SAMPLECOUNT;
 	#else
 		float maxLength = min(length(dVWorld), far) / max(length(dVWorld), 1e-6);
@@ -152,7 +166,7 @@ vec4 GetVolumetricFog(
 	skyLightPhased = max(skyLightPhased + skyLightPhased*(normalize(wpos).y*0.9+0.1),0.0);
 	LightSourcePhased *= mie;	
 	
-	float lightleakfix = clamp(pow(eyeBrightnessSmooth.y/240.,2) ,0.0,1.0);
+	float lightleakfix = openSky ? 1.0 : clamp(pow(eyeBrightnessSmooth.y/240.,2) ,0.0,1.0);
 
 	#ifdef RAYMARCH_CLOUDS_WITH_FOG
 		vec3 SkyLightColor = AmbientColor;

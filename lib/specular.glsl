@@ -110,7 +110,8 @@ vec3 rayTraceSpeculars(vec3 dir, vec3 position, float dither, float quality, boo
   return vec3(1.1);
 }
 
-vec3 rayTracePuddleSpeculars(vec3 dir, vec3 position, float dither, inout float reflectLength){
+vec3 rayTracePuddleSpeculars(vec3 dir, vec3 position, float dither, out float skyVisibility){
+	skyVisibility = 1.0;
 	const float puddleTraceQuality = 64.0;
 	vec3 clipPosition = toClipSpace3(position);
 	float maximumDistance = far * sqrt(3.0);
@@ -139,18 +140,49 @@ vec3 rayTracePuddleSpeculars(vec3 dir, vec3 position, float dither, inout float 
 		float lowerDepth = min(minimumDepth, maximumDepth);
 		float upperDepth = max(minimumDepth, maximumDepth);
 		if (stepIndex > 1 && sceneDepth < 1.0 && sceneDepth >= lowerDepth && sceneDepth <= upperDepth) {
-			vec2 hitUV = (screenPosition.xy - jitterOffset) / RENDER_SCALE;
-			return vec3(hitUV, sceneDepth);
+			// An early splash with its own depth is not a solid reflector.
+			// Advance the same march past it. Keep a separate opaque hit behind a later sprite.
+			bool surfaceHit = true;
+			#ifndef RAIN_SPLASH_REFLECTIONS
+				ivec2 hitPixel = ivec2(screenPosition.xy / texelSize);
+				if (texelFetch2D(colortex18, hitPixel, 0).g > 0.5)
+					surfaceHit = texelFetch2D(depthtex0, hitPixel, 0).r < sceneDepth;
+			#endif
+			if (surfaceHit) {
+				vec2 hitUV = (screenPosition.xy - jitterOffset) / RENDER_SCALE;
+				return vec3(hitUV, sceneDepth);
+			}
 		}
 
 		screenPosition += stepVector;
 		float depthThickness = 0.00035 / (max(ld(clamp(screenPosition.z, 0.0, 1.0)), 1e-5) * distanceScale);
 		minimumDepth = maximumDepth - depthThickness;
 		maximumDepth += stepVector.z;
-		reflectLength += 1.0 / puddleTraceQuality;
+
 	}
 
+	// Only a ray that actually ran out of lateral screen space is uncertain.
+	// Leave the horizon, valid hits and the rest of the image alone.
+	vec3 endPoint = clipPosition + direction * maximumLength;
+	if (min(endPoint.x, 1.0 - endPoint.x) < 1e-5 && endPoint.z < 0.999999) {
+		float travel = length((endPoint.xy - clipPosition.xy) * RENDER_SCALE / texelSize);
+		skyVisibility = smoothstep(0.0, 24.0, travel);
+	}
 	return vec3(1.1);
+}
+
+// Project just the change in a thin water film's transmitted ray, in pixels.
+// Two signed 5-bit values fit exactly in one half float. Zero means no offset.
+float BlissFilmOffset(vec3 viewPos, vec3 incident, vec3 base, vec3 wave, float film) {
+	vec3 a = refract(incident, base, 0.75);
+	vec3 b = refract(incident, wave, 0.75);
+	vec3 delta = b / max(dot(-b, base), 0.5) - a / max(dot(-a, base), 0.5);
+	vec3 shift = mat3(gbufferModelView) * delta * (0.012 * film);
+	vec2 pixels = (toClipSpace3(viewPos + shift).xy - toClipSpace3(viewPos).xy) * RENDER_SCALE / texelSize;
+	pixels *= min(1.0, 1.875 / max(length(pixels), 1e-5));
+	vec2 q = floor(pixels * 8.0 + 0.5);
+	if (dot(q, q) < 0.5) return 0.0;
+	return dot(q + 16.0, vec2(1.0, 32.0));
 }
 
 float fma(float a,float b,float c){
@@ -242,48 +274,54 @@ void DoPuddleSpecularReflections(
 	inout vec3 Output,
 	vec3 FragPos,
 	vec3 WorldPos,
-	vec2 Noise,
+	float dither,
 	vec3 Normal,
 	vec3 LightPos,
 	vec3 DirectLight,
 	vec3 Albedo,
 	float MaterialSmoothness,
 	float MaterialF0,
-	float Wetness
+	bool opaqueGround,
+	out vec3 currentHit
 ){
 	vec3 N = normalize(Normal);
-	float wetnessAmount = clamp(Wetness, 0.0, 1.0);
-	if (wetnessAmount <= 0.0) return;
+	currentHit = vec3(0.0);
 	float wetSmoothness = clamp(MaterialSmoothness, 0.0, 1.0);
 	float roughness = max(1.0 - wetSmoothness, 0.0001);
 	// The dedicated puddle highlight below handles perceptual roughness.
 	float specularity = max(wetSmoothness * wetSmoothness * wetSmoothness * 1.15 - 0.15, 0.0);
 	float materialF0 = clamp(MaterialF0, 0.0, 1.0);
 	float metallic = materialF0 > 229.5 / 255.0 ? pow(materialF0, 2.2) : 0.0;
-	float dielectricF0 = 0.008;
+	// Water/air reflectance at normal incidence. Keep grazing waves facing the viewer.
+	float dielectricF0 = 0.020;
 	vec3 viewRay = normalize(WorldPos);
 	vec3 reflectionDirection = normalize(reflect(viewRay, N));
 	float normalDotView = clamp(dot(-viewRay, N), 0.0, 1.0);
 	float fresnel = mix(dielectricF0, 1.0, pow(1.0 - normalDotView, 5.0));
 	float reflectionAmount = mix(fresnel * specularity, 1.0, metallic);
+	// A wave facing away from the camera must not become a perfect mirror.
+	reflectionAmount *= smoothstep(0.0, 0.055, normalDotView);
 	vec3 metalTint = metallic > 0.0 ? normalize(Albedo + 1e-7) * (dot(Albedo, vec3(0.21, 0.72, 0.07)) * 0.7 + 0.3) : vec3(1.0);
 
-	vec3 environment = skyCloudsFromTexLOD(reflectionDirection, colortex4, roughness * 9.0).rgb / 30.0 * metalTint;
-	float reflectionLength = 0.0;
-	vec3 rayPosition = rayTracePuddleSpeculars(mat3(gbufferModelView) * reflectionDirection, FragPos, Noise.y, reflectionLength);
-	// An SSR miss is missing screen data, not evidence that the sky is occluded.
-	vec3 reflectedScene = environment;
-	if (rayPosition.z < 1.0) {
-		vec3 previousPosition = mat3(gbufferModelViewInverse) * toScreenSpace(rayPosition) + gbufferModelViewInverse[3].xyz + cameraPosition - previousCameraPosition;
-		previousPosition = mat3(gbufferPreviousModelView) * previousPosition + gbufferPreviousModelView[3].xyz;
-		// iterationT samples detailed scene reflections. A small footprint keeps
-		// nearby bright sky from washing across the puddle's reflected detail.
-		float reflectionLod = roughness * roughness * 4.0;
-		vec4 history = BlissOpaqueReflectionHistory(previousPosition, reflectionLod);
-		reflectedScene = mix(environment, history.rgb * metalTint, history.a);
+	float skyVisibility;
+	vec3 rayPosition = rayTracePuddleSpeculars(mat3(gbufferModelView) * reflectionDirection, FragPos, dither, skyVisibility);
+	vec3 finalReflection = Output;
+	if (opaqueGround && metallic == 0.0 && rayPosition.z < 1.0) {
+		// Resolve from the lit opaque image in composite4, before particles/glass.
+		// Signed screen coordinates retain more precision in the half-float target.
+		vec2 hitUV = rayPosition.xy * RENDER_SCALE + TAA_Offset * texelSize * 0.5;
+		currentHit = vec3(hitUV * 2.0 - 1.0, reflectionAmount);
+	} else {
+		vec3 reflectedScene = skyCloudsFromTexLOD(reflectionDirection, colortex4, roughness * 9.0).rgb / 30.0 * metalTint;
+		if (rayPosition.z < 1.0) {
+			// Keep tinted metals and surfaces behind translucent geometry in their original pass.
+			vec3 previousPosition = mat3(gbufferModelViewInverse) * toScreenSpace(rayPosition) + gbufferModelViewInverse[3].xyz + cameraPosition - previousCameraPosition;
+			previousPosition = mat3(gbufferPreviousModelView) * previousPosition + gbufferPreviousModelView[3].xyz;
+			vec4 history = BlissOpaqueReflectionHistory(previousPosition, roughness * roughness * 4.0);
+			reflectedScene = mix(Output, history.rgb * metalTint, history.a);
+		}
+		finalReflection = mix(Output, reflectedScene, reflectionAmount * skyVisibility);
 	}
-
-	vec3 finalReflection = mix(Output, reflectedScene, reflectionAmount);
 	float sunReflection = BlissPuddleHighlight(N, -viewRay, LightPos, roughness, mix(dielectricF0, materialF0, metallic));
 	finalReflection += DirectLight * sunReflection * Sun_specular_Strength * metalTint;
 	Output = finalReflection;

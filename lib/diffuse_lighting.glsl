@@ -1,3 +1,8 @@
+vec3 BlissBlockLight(vec3 tint, float blockLevel) {
+    float intensity = pow(blockLevel, 10.0) * 5.0 + pow(blockLevel, 1.5);
+    return tint * TORCH_AMOUNT * intensity;
+}
+
 vec3 DoAmbientLightColor(
     vec3 SkyColor,
     vec3 MinimumColor,
@@ -11,12 +16,7 @@ vec3 DoAmbientLightColor(
     vec3 MinimumLight = MinimumColor * (MIN_LIGHT_AMOUNT*0.01 + nightVision);
     vec3 IndirectLight = max(SkyColor * ambient_brightness * skyLM, MinimumLight); 
 
-    // do torch lighting.
-    // float TorchLM = 10.0 - ( 1.0 / (pow(exp(-0.5*inversesqrt(Lightmap.x)),5.0)+0.1));
-    // TorchLM = pow(TorchLM/4,10) + pow(Lightmap.x,1.5)*0.5;
-
-    float TorchLM = pow(Lightmap.x,10.0)*5.0 + pow(Lightmap.x,1.5);
-	vec3 TorchLight = TorchColor * TORCH_AMOUNT * TorchLM * (1.0 + LightLevelZero*dot(SkyColor * ambient_brightness,vec3(0.3333)));
+    vec3 TorchLight = BlissBlockLight(TorchColor, Lightmap.x) * (1.0 + LightLevelZero*dot(SkyColor * ambient_brightness,vec3(0.3333)));
 
     return IndirectLight + TorchLight;
 }

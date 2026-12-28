@@ -58,6 +58,7 @@ uniform int isEyeInWater;
 uniform ivec2 eyeBrightnessSmooth;
 uniform ivec2 eyeBrightness;
 uniform float rainStrength;
+uniform float wetness;
 uniform float blindness;
 uniform float darknessFactor;
 uniform float darknessLightFactor;
@@ -207,7 +208,42 @@ void ApplyDistortion(inout vec2 Texcoord, vec2 TangentNormals, float lineardista
   if(DistortedAlpha < 0.1) Texcoord = UnalteredTexcoord; // remove distortion on non-translucents
 }
 
-uniform float dhRenderDistance;
+#if defined OVERWORLD_SHADER && defined Puddles && DEBUG_VIEW == debug_OFF
+// colortex13 holds fog behind transparencies until composite2 reads it.
+// The new side of that buffer then holds an opaque hit and a film offset.
+vec3 BlissResolvePuddle(vec3 surface, vec2 uv, float depth, vec4 hit) {
+	vec2 border = texelSize * 0.5;
+	#ifdef Refraction
+	if (hit.w > 0.0) {
+		vec2 shift = (vec2(mod(hit.w, 32.0), floor(hit.w / 32.0)) - 16.0) * 0.125;
+		vec2 target = uv + shift * texelSize;
+		if (all(greaterThanEqual(target, border)) && all(lessThanEqual(target, RENDER_SCALE - border))) {
+			// Even a subpixel offset can pull sky or foreground into a dark edge.
+			// Check the complete bilinear footprint against the opaque surface.
+			vec2 center = floor(gl_FragCoord.xy) + shift;
+			ivec2 lo = ivec2(floor(center));
+			ivec2 hi = ivec2(ceil(center));
+			vec4 depths = vec4(texelFetch2D(depthtex1, lo, 0).r, texelFetch2D(depthtex1, hi, 0).r,
+				texelFetch2D(depthtex1, ivec2(lo.x, hi.y), 0).r, texelFetch2D(depthtex1, ivec2(hi.x, lo.y), 0).r);
+			float distanceZ = linearizeDepthFast(depth, near, far);
+			vec4 sampleZ = (near * far) / (depths * (near - far) + far);
+			vec4 dz = abs(sampleZ - distanceZ);
+			float gap = max(max(dz.x, dz.y), max(dz.z, dz.w)) / max(distanceZ, 0.1);
+			float sameSurface = 1.0 - smoothstep(0.012, 0.04, gap);
+			if (all(lessThan(depths, vec4(1.0))) && sameSurface > 0.0 && texelFetch2D(colortex7, ivec2(target / texelSize), 0).a == 0.0) {
+				surface = mix(surface, texture2D(colortex3, target).rgb, sameSurface);
+			}
+		}
+	}
+	#endif
+	if (hit.z > 0.0) {
+		vec2 reflectedUV = clamp(hit.xy * 0.5 + 0.5, border, RENDER_SCALE - border);
+		surface = mix(surface, texture2D(colortex3, reflectedUV).rgb, hit.z);
+	}
+	return surface;
+}
+#endif
+
 uniform float eyeAltitude;
 
 void main() {
@@ -295,6 +331,12 @@ void main() {
   
   ////// --------------- MAIN COLOR BUFFER
   vec3 color = texture2D(colortex3, refractedCoord).rgb;
+  #if defined OVERWORLD_SHADER && defined Puddles && DEBUG_VIEW == debug_OFF
+    if (trpData == 0.0 && z2 < 1.0 && max(rainStrength, wetness) > 0.001) {
+      vec4 hit = texelFetch2D(colortex13, ivec2(gl_FragCoord.xy), 0);
+      color = BlissResolvePuddle(color, texcoord, z2, hit);
+    }
+  #endif
 
 
   ////// --------------- BLEND TRANSLUCENT GBUFFERS 
@@ -322,7 +364,11 @@ void main() {
     color.rgb = mix(color.rgb, borderFogColor, fog);
   #endif
 
-	bool particlePixel = texture2D(colortex18, texcoord).r > 0.5;
+	vec3 particleMask = texelFetch2D(colortex18, ivec2(gl_FragCoord.xy), 0).rgb;
+	bool particlePixel = particleMask.r > 0.5;
+	#ifdef BLOOMY_PARTICLES
+		bloomyFogMult *= 1.0 - 0.25 * particleMask.b;
+	#endif
 	vec3 reflectionColor = color;
 
   if (TranslucentShader.a > 0.0){
@@ -350,12 +396,13 @@ void main() {
 //////////// blindness, nightvision, liquid fogs and misc fogs
 
 #if defined OVERWORLD_SHADER && defined CAVE_FOG
-    if (isEyeInWater == 0 && eyeAltitude < 1500 && lightleakfix < 1.0){
+    // A clear depth in both terrain layers is open sky, even from a dark room.
+    if (swappedDepth < 1.0 && isEyeInWater == 0 && eyeAltitude < 1500 && lightleakfix < 1.0){
 
       float cavefog = clamp( pow(linearDistance / far, CaveFogFallOff) ,0.0,1.0);
       cavefog = cavefog*0.95 + clamp( pow(1.0 - exp((linearDistance / far) * -5), 2.0) ,0.0,1.0)*0.05;
 
-  	  cavefog *= exp(-30.0*(pow(clamp(np3.y-0.5,0.0,1.0),2.0))); // create a hole in the fog above, so the sky is a little visible.
+  	  cavefog *= exp(-30.0*(pow(clamp(np3.y-0.5,0.0,1.0),2.0))); // Thin the fog on high terrain.
 
       vec3 cavefogCol = vec3(CaveFogColor_R, CaveFogColor_G, CaveFogColor_B);
       cavefogCol *= clamp( exp(clamp(np3.y * 0.5 + 0.5,0,1) * -3.0)  ,0.0,1.0); // apply a vertical gradient to the fog color

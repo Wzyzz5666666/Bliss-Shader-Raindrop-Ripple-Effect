@@ -95,10 +95,34 @@ float phaseg(float x, float g){
 //////////////////////////////VOID MAIN//////////////////////////////
 //////////////////////////////VOID MAIN//////////////////////////////
 
+#ifdef PARTICLES
+#ifndef TORCH_FLICKER
+// Iris does not pass a source block ID for sprites. Match the vanilla flame palette
+// before vertex tinting so white sparks and redstone dust keep their own brightness.
+bool BlissFlameTexel(vec3 raw, vec2 uv) {
+	vec3 rgb = floor(raw * 255.0 + 0.5);
+	if (rgb.r == 255.0 && rgb.b == 0.0 && (rgb.g == 0.0 || rgb.g == 106.0 || rgb.g == 216.0)) return true;
+	if (all(equal(rgb, vec3(255, 245, 198)))) return true;
+	if (all(equal(rgb, vec3(96, 245, 250))) || all(equal(rgb, vec3(1, 167, 172))) || all(equal(rgb, vec3(1, 142, 147)))) return true;
+	// White is also used by unrelated particles. Check the adjacent blue rim of the 8x8 soul flame.
+	if (all(equal(rgb, vec3(255.0)))) {
+		ivec2 pixel = ivec2(uv * vec2(textureSize(texture, 0)));
+		ivec2 cell = (pixel / 8) * 8;
+		vec3 rim = texelFetch2D(texture, cell + ivec2(3, 4), 0).rgb;
+		return all(equal(floor(rim * 255.0 + 0.5), vec3(96, 245, 250)));
+	}
+	return false;
+}
+#endif
+#endif
+
 /* RENDERTARGETS:2,9,18 */
 
 void main() {
-	gl_FragData[2] = vec4(1.0, 0.0, 0.0, 1.0); // particle marker for reflection history
+	// An unused attachment is undefined, even with blending enabled.
+	gl_FragData[0] = vec4(0.0);
+	gl_FragData[1] = vec4(0.0);
+	gl_FragData[2] = vec4(0.0);
 	
 	#ifdef LINES
 		#ifndef SELECT_BOX
@@ -111,7 +135,8 @@ void main() {
 	vec3 feetPlayerPos = mat3(gbufferModelViewInverse) * viewPos;
 	vec3 feetPlayerPos_normalized = normalize(feetPlayerPos);
 
-	vec4 TEXTURE = texture2D(texture, lmtexcoord.xy)*color;
+	vec4 sprite = texture2D(texture, lmtexcoord.xy);
+	vec4 TEXTURE = sprite * color;
 
 	vec3 Albedo = toLinear(TEXTURE.rgb);
 	
@@ -145,8 +170,20 @@ void main() {
 	#else
 		gl_FragData[0].a = 1.0;
 	#endif
-	#ifndef BLOOMY_PARTICLES
-		gl_FragData[1].a = 0.0; // for bloomy rain and stuff
+	#ifdef PARTICLES
+		if (TEXTURE.a <= 0.0) discard;
+		// Never use the precipitation buffer as a particle bloom mask.
+		gl_FragData[2] = vec4(1.0, 0.0, 0.0, 1.0);
+		#ifndef RAIN_SPLASH_REFLECTIONS
+			// Fallback for renderers that put the splash in the opaque depth snapshot.
+			vec3 splashRGB = floor(sprite.rgb * 255.0 + 0.5);
+			if (splashRGB.b == 204.0 && (all(equal(splashRGB.rg, vec2(24, 72))) ||
+				all(equal(splashRGB.rg, vec2(71, 106))) || all(equal(splashRGB.rg, vec2(0, 54)))))
+				gl_FragData[2].g = 1.0;
+		#endif
+		#ifdef BLOOMY_PARTICLES
+			gl_FragData[2].b = TEXTURE.a;
+		#endif
 	#endif
 	
 	vec3 Direct_lighting = vec3(0.0);
@@ -158,7 +195,20 @@ void main() {
 	vec3 Torch_Color = vec3(TORCH_R,TORCH_G,TORCH_B);
 	
 	
-	if(lightmap.x >= 0.9) Torch_Color *= LIT_PARTICLE_BRIGHTNESS;
+	float glow = lightmap.x >= 0.9 ? LIT_PARTICLE_BRIGHTNESS : 1.0;
+	#if defined PARTICLES && !defined TORCH_FLICKER
+		if (glow > 1.0) {
+			// Match smoke at the actual torch light level, before held-light falloff.
+			bool smoke = abs(lmtexcoord.z - 14.0 / 15.0) < 0.01 &&
+				color.r < 0.61 && abs(color.r - color.g) + abs(color.g - color.b) < 0.01 &&
+				abs(sprite.r - sprite.g) + abs(sprite.g - sprite.b) < 0.01;
+			if (smoke || BlissFlameTexel(sprite.rgb, lmtexcoord.xy)) {
+				glow = 1.0;
+				gl_FragData[2].b = 0.0;
+			}
+		}
+	#endif
+	Torch_Color *= glow;
 
 	#ifdef OVERWORLD_SHADER
 		vec3 Shadows = vec3(1.0);
