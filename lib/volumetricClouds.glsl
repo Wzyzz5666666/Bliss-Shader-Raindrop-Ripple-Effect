@@ -41,15 +41,12 @@ float LAYER1_maxHEIGHT = 100 + LAYER1_minHEIGHT;
 
 float LAYER2_HEIGHT = max(CloudLayer2_height,LAYER1_maxHEIGHT); 
 
-float LAYER0_COVERAGE = dailyWeatherParams0.x;
-float LAYER1_COVERAGE = dailyWeatherParams0.y;
 float LAYER2_COVERAGE = dailyWeatherParams0.z;
 
 float LAYER0_DENSITY = dailyWeatherParams1.x;
 float LAYER1_DENSITY = dailyWeatherParams1.y;
 float LAYER2_DENSITY = dailyWeatherParams1.z;
 
-float rainCloudwetness = rainStrength;
 // float cloud_movement = frameTimeCounter * Cloud_Speed ;
 // float cloud_movement = abs((12000 - worldTime) * Cloud_Speed ) * 0.05;
 float cloud_movement = (worldTime / 24.0) * Cloud_Speed;
@@ -95,6 +92,8 @@ float GetAltostratusDensity(vec3 pos){
 }
 
 float cloudCov(int layer, in vec3 pos, vec3 samplePos, float minHeight, float maxHeight){
+	// Shared by the sky, cloud shadows, light shafts and in-cloud fog (layer -1).
+	vec2 cumulusCoverage = DailyWeather_Cumulus(dailyWeatherParams0.xy);
 	float FinalCloudCoverage = 0.0;
 	float coverage = 0.0;
 	float Topshape = 0.0;
@@ -141,7 +140,7 @@ float cloudCov(int layer, in vec3 pos, vec3 samplePos, float minHeight, float ma
 	if(layer == 0){
 		coverage = abs(CloudLarge*2.0 - 1.2)*0.5 - (1.0-CloudSmall);
 
-		float layer0 = min(min(coverage + dailyWeatherParams0.x, clamp(LAYER0_maxHEIGHT_FOG - pos.y,0,1)), 1.0 - clamp(LAYER0_minHEIGHT_FOG - pos.y,0,1));
+		float layer0 = min(min(coverage + cumulusCoverage.x, clamp(LAYER0_maxHEIGHT_FOG - pos.y,0,1)), 1.0 - clamp(LAYER0_minHEIGHT_FOG - pos.y,0,1));
 
 		Topshape = max(pos.y - (LAYER0_maxHEIGHT_FOG - 75),0.0) / 200.0;
 		Topshape += max(pos.y - (LAYER0_maxHEIGHT_FOG - 10),0.0) / 15.0;
@@ -154,7 +153,7 @@ float cloudCov(int layer, in vec3 pos, vec3 samplePos, float minHeight, float ma
 		
 		coverage = abs(CloudLarge-0.8) - CloudSmall;
 
-		float layer1 = min(min(coverage + dailyWeatherParams0.y - 0.5,clamp(LAYER1_maxHEIGHT_FOG - pos.y,0,1)), 1.0 - clamp(LAYER1_minHEIGHT_FOG - pos.y,0,1));
+		float layer1 = min(min(coverage + cumulusCoverage.y - 0.5,clamp(LAYER1_maxHEIGHT_FOG - pos.y,0,1)), 1.0 - clamp(LAYER1_minHEIGHT_FOG - pos.y,0,1));
 
 		Topshape = max(pos.y - (LAYER1_maxHEIGHT_FOG - 75),0.0) / 200.0;
 		Topshape += max(pos.y - (LAYER1_maxHEIGHT_FOG - 10), 0.0) / 15.0;
@@ -170,7 +169,7 @@ float cloudCov(int layer, in vec3 pos, vec3 samplePos, float minHeight, float ma
 
 		#ifdef CloudLayer0 
 			float layer0_coverage =  abs(CloudLarge*2.0 - 1.2)*0.5 - (1.0-CloudSmall);
-			float layer0 = min(min(layer0_coverage + dailyWeatherParams0.x, clamp(LAYER0_maxHEIGHT_FOG - pos.y,0,1)), 1.0 - clamp(LAYER0_minHEIGHT_FOG - pos.y,0,1));
+			float layer0 = min(min(layer0_coverage + cumulusCoverage.x, clamp(LAYER0_maxHEIGHT_FOG - pos.y,0,1)), 1.0 - clamp(LAYER0_minHEIGHT_FOG - pos.y,0,1));
 
 			Topshape = max(pos.y - (LAYER0_maxHEIGHT_FOG - 75),0.0) / 200.0;
 			Topshape += max(pos.y - (LAYER0_maxHEIGHT_FOG - 10),0.0) / 50.0;
@@ -182,7 +181,7 @@ float cloudCov(int layer, in vec3 pos, vec3 samplePos, float minHeight, float ma
 
 		#ifdef CloudLayer1
 			float layer1_coverage = abs(CloudLarge-0.8) - CloudSmall;
-			float layer1 = min(min(layer1_coverage + dailyWeatherParams0.y - 0.5,clamp(LAYER1_maxHEIGHT_FOG - pos.y,0,1)), 1.0 - clamp(LAYER1_minHEIGHT_FOG - pos.y,0,1));
+			float layer1 = min(min(layer1_coverage + cumulusCoverage.y - 0.5,clamp(LAYER1_maxHEIGHT_FOG - pos.y,0,1)), 1.0 - clamp(LAYER1_minHEIGHT_FOG - pos.y,0,1));
 
 			Topshape = max(pos.y - (LAYER1_maxHEIGHT_FOG - 75), 0.0) / 200;
 			Topshape += max(pos.y - (LAYER1_maxHEIGHT_FOG - 10 ), 0.0) / 50;

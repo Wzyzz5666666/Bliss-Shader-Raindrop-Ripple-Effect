@@ -316,6 +316,7 @@ const float entityShadowDistanceMul = 1.0; // [0.05 0.10 1.50 0.20 0.25 0.30 0.3
 // into dark circles outside the sun/sky highlight.
 #define RIPPLE_DIFFUSE_STRENGTH 0.15 // [0.0 0.05 0.1 0.15 0.25 0.5 0.75 1.0]
 // #define RIPPLE_SMOOTHING
+#define RANDOM_GROUND_RIPPLES
 
 // #define MATERIAL_AO
 

@@ -119,19 +119,21 @@
 
 #ifdef WEATHERCLOUDS
 
-	uniform float Cumulus_Cov;
-
-	float DailyWeather_Cumulus(
-		float Coverage
-	){
-
-		#ifdef Daily_Weather
-			Coverage += mix(Cumulus_Cov, Rain_coverage, rainStrength);
+	// Both the static settings and the daily weather buffer supply a clear-sky
+	// baseline. Apply the live rain signal once, after choosing that baseline.
+	vec2 DailyWeather_Cumulus(vec2 clearCoverage) {
+		// A raw 2.0 saturates cloudCov and removes the noise erosion in cloudVol.
+		// Above the stock 0.7 (or a higher custom baseline), let the upper
+		// cumulus fill the gaps while keeping relief in the lower cloud base.
+		#if defined CloudLayer0 && defined CloudLayer1
+			const vec2 gain = vec2(0.125, 0.50);
 		#else
-			Coverage += mix(CloudLayer0_coverage, Rain_coverage, rainStrength);
+			const vec2 gain = vec2(0.30, 0.60);
 		#endif
-
-		return Coverage;
+		vec2 target = vec2(Rain_coverage);
+		vec2 excess = max(target - max(clearCoverage, vec2(0.7)), vec2(0.0));
+		target -= excess * (1.0 - gain);
+		return mix(clearCoverage, target, clamp(rainStrength, 0.0, 1.0));
 	}
 
 	uniform float Alto_Cov;

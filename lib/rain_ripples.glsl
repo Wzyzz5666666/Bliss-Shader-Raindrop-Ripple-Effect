@@ -180,6 +180,40 @@ vec3 BlissRainRippleBilateral(sampler2D rippleTexture, vec2 uv, float wet) {
     #endif
 }
 
+#ifdef BLISS_GROUND_RIPPLES
+#ifdef RANDOM_GROUND_RIPPLES
+// Sample a fixed world-space transform for the entire life of a clip.
+// One unit of vertical atlas offset also advances the source by one frame.
+vec2 BlissGroundRippleClip(sampler2D atlas, vec2 uv, float wet, float clip, float stagger) {
+    // 3600 seconds * 60 frames / 45 frames per clip, including the wrap at t=0.
+    float index = mod(clip, 4800.0 * RIPPLE_SPEED);
+    vec3 seed = BlissRippleHash(vec3(index) + vec3(19.0, stagger, -stagger));
+    float angle = seed.x * 6.2831853;
+    vec2 axis = vec2(cos(angle), sin(angle));
+    mat2 rotation = mat2(axis, vec2(-axis.y, axis.x));
+    vec2 offset = seed.yz * vec2(1.0, 60.0);
+    vec2 slope = BlissRainRippleBilateral(atlas, rotation * uv + offset, wet).xy;
+    return slope * rotation; // Undo the lookup rotation on the sampled normal.
+}
+
+vec2 BlissGroundRippleLayer(sampler2D atlas, vec2 uv, float wet, float stagger) {
+    // A clip plays for 45 + 15 frames, never longer than the original strip.
+    // Stagger the three 15-frame overlaps so only one layer blends at a time.
+    float tick = frameTimeCounter * RIPPLE_SPEED * 60.0 + stagger;
+    float clip = floor(tick / 45.0);
+    float age = tick - clip * 45.0;
+    vec2 current = BlissGroundRippleClip(atlas, uv, wet, clip, stagger);
+    if (age >= 15.0) return current;
+
+    vec2 previous = BlissGroundRippleClip(atlas, uv, wet, clip - 1.0, stagger);
+    float fade = smoothstep(0.0, 15.0, age);
+    // Constant power avoids a dip in ripple strength halfway through a blend.
+    vec2 weight = normalize(vec2(1.0 - fade, fade));
+    return previous * weight.x + current * weight.y;
+}
+#endif
+#endif
+
 vec3 BlissRainRippleNormal(
     vec3 position,
     inout float wet,
@@ -196,19 +230,27 @@ vec3 BlissRainRippleNormal(
     }
 
     vec3 ripplePosition = position * 0.5;
-    vec3 rippleNormal1 = BlissRainRippleBilateral(rippleTexture1, ripplePosition.xz, wet);
-    vec3 rippleNormal2 = BlissRainRippleBilateral(rippleTexture2, ripplePosition.xz, wet);
-    vec3 rippleNormal3 = BlissRainRippleBilateral(rippleTexture3, ripplePosition.xz, wet);
-
+    vec2 uv = ripplePosition.xz;
     ripplePosition.x -= frameTimeCounter * RIPPLE_SPEED * 1.5;
     float downfall = saturate(texture2D(rainNoiseTex, ripplePosition.xz * 0.0025).x * 1.0 - 0.25);
 
-    vec3 rippleNormal = rippleNormal1 * 2.0;
-    rippleNormal += rippleNormal2 * saturate(downfall * 2.0) * 2.0;
-    rippleNormal += rippleNormal3 * saturate(downfall * 2.0 - 1.0) * 2.0;
+    #if defined BLISS_GROUND_RIPPLES && defined RANDOM_GROUND_RIPPLES
+        // A large accumulated wind offset loses precision in screen derivatives.
+        // Only the rain mask moves. Measure the unshifted surface footprint.
+        float rippleLod = dot(abs(fwidth(position * 0.5)), vec3(1.0));
+        // Skip the extra rain layers when their weight is zero.
+        vec2 rippleNormal = BlissGroundRippleLayer(rippleTexture1, uv, wet, 0.0) * 2.0;
+        if (downfall > 0.0)
+            rippleNormal += BlissGroundRippleLayer(rippleTexture2, uv, wet, 15.0) * saturate(downfall * 2.0) * 2.0;
+        if (downfall > 0.5)
+            rippleNormal += BlissGroundRippleLayer(rippleTexture3, uv, wet, 30.0) * saturate(downfall * 2.0 - 1.0) * 2.0;
+    #else
+        float rippleLod = dot(abs(fwidth(ripplePosition.xyz)), vec3(1.0));
+        vec2 rippleNormal = BlissRainRippleBilateral(rippleTexture1, uv, wet).xy * 2.0;
+        rippleNormal += BlissRainRippleBilateral(rippleTexture2, uv, wet).xy * saturate(downfall * 2.0) * 2.0;
+        rippleNormal += BlissRainRippleBilateral(rippleTexture3, uv, wet).xy * saturate(downfall * 2.0 - 1.0) * 2.0;
+    #endif
     rippleNormal *= 0.3;
-
-    float rippleLod = dot(abs(fwidth(ripplePosition.xyz)), vec3(1.0));
     rippleNormal.xy *= 1.0 / (1.0 + rippleLod * 5.0);
 
     // Match interactionT: the animated normal is scaled by global weather,
