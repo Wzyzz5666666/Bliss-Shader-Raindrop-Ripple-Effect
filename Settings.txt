@@ -1,4 +1,4 @@
-#Tue Dec 29 02:39:10 CST 2026
+#Tue Dec 29 22:05:16 CST 2026
 BIOME_TINT_WATER=true
 BLISS_SHADERS=2
 BLOOMY_FOG=1.0
@@ -7,7 +7,7 @@ BLOOM_STRENGTH=1.0
 CLOUDS_QUALITY=1.0
 CONTRAST=0.73
 CloudLayer0_density=1.00
-CloudLayer0_height=260
+CloudLayer0_height=150
 CloudLayer1_density=0.15
 CloudLayer1_height=520
 CloudLayer2_density=0.5
@@ -35,7 +35,6 @@ PUDDLE_COVERAGE=1.5
 PUDDLE_RELIEF=0.75
 Puddle_Size=0.9
 RAIN_DROP_OPACITY=0.8
-RAYMARCH_CLOUDS_WITH_FOG=true
 RESOURCEPACK_SKY=1
 RIPPLE_SMOOTHING=true
 RainFog_amount=1

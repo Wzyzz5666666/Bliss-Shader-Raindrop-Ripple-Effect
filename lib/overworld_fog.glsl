@@ -168,7 +168,7 @@ vec4 GetVolumetricFog(
 	
 	float lightleakfix = openSky ? 1.0 : clamp(pow(eyeBrightnessSmooth.y/240.,2) ,0.0,1.0);
 
-	#ifdef RAYMARCH_CLOUDS_WITH_FOG
+	#if defined RAYMARCH_CLOUDS_WITH_FOG && !defined BLISS_PEAKS_ACTIVE
 		vec3 SkyLightColor = AmbientColor;
 		vec3 LightSourceColor = LightColor;
 		
@@ -197,6 +197,18 @@ vec4 GetVolumetricFog(
 	#endif
 	
 	float expFactor = 11.0;
+	#if defined BLISS_PEAKS_ACTIVE && defined CLOUDS_SHADOWS && defined VL_CLOUDS_SHADOWS
+		// A tower's penumbra is much wider than a near fog step. Interpolate
+		// between samples taken in the projected shadow plane. Large steps
+		// farther down the ray still evaluate the exact current position.
+		vec3 peakOrigin = progressW;
+		vec2 projected = dVWorld.xz - dVWorld.y * WsunVec.xz / max(WsunVec.y,0.09);
+		float interval = min(1.0, 128.0 / max(max(length(projected),dL*0.5),1.0));
+		float peakVLStrength = min(PEAK_SHADOW * 2.35, 0.85);
+		float peakT0 = 0.0, peakT1 = 0.0;
+		float peakA = 0.0;
+		float peakB = 1.0 - blissPeakShadow(peakOrigin,WsunVec,1.0,peakVLStrength);
+	#endif
 	for (int i=0;i<SAMPLECOUNT;i++) {
 		float d = (pow(expFactor, float(i+dither.x)/float(SAMPLECOUNT))/expFactor - 1.0/expFactor)/(1-1.0/expFactor);
 		float dd = pow(expFactor, float(i+dither.x)/float(SAMPLECOUNT)) * log(expFactor) / float(SAMPLECOUNT)/(expFactor-1.0);
@@ -234,7 +246,19 @@ vec4 GetVolumetricFog(
 
 		#ifdef VL_CLOUDS_SHADOWS
 			// if(clamp(progressW.y - CloudLayer1_height,0.0,1.0) < 1.0 && clamp(progressW.y-50,0.0,1.0) > 0.0) 
-			sh *= GetCloudShadow_VLFOG(progressW, WsunVec);
+			#if defined BLISS_PEAKS_ACTIVE && defined CLOUDS_SHADOWS
+				if(d >= peakT1) {
+					peakT0 = peakT1;
+					peakT1 = min(1.0, max(peakT0 + interval,d));
+					peakA = peakB;
+					peakB = 1.0 - blissPeakShadow(peakOrigin + peakT1*dVWorld,WsunVec,1.0,peakVLStrength);
+				}
+				float atten = mix(peakA,peakB,clamp((d-peakT0)/max(peakT1-peakT0,1.e-7),0.0,1.0));
+				float baseShadow = blissCloudShadowBaseVL(progressW,WsunVec);
+				sh *= mix(1.0, baseShadow*(1.0 - baseShadow*atten), CLOUD_SHADOW_STRENGTH);
+			#else
+				sh *= GetCloudShadow_VLFOG(progressW, WsunVec);
+			#endif
 		#endif
 		
 
@@ -272,7 +296,7 @@ vec4 GetVolumetricFog(
 		color += (foglighting - foglighting * exp(-(rL+m)*dd*dL)) / ((rL+m)+0.00000001)*absorbance;
 		absorbance *= clamp(exp(-(rL+m)*dd*dL),0.0,1.0);
 	
-	#ifdef RAYMARCH_CLOUDS_WITH_FOG
+	#if defined RAYMARCH_CLOUDS_WITH_FOG && !defined BLISS_PEAKS_ACTIVE
 		//////////////////////////////////////////
 		///// ----- cloud part
 		//////////////////////////////////////////
@@ -323,10 +347,19 @@ vec4 GetVolumetricFog(
 		color += max(cloudlighting - cloudlighting*exp(-muE*dd*dL),0.0) * absorbance;
 		absorbance *= max(exp(-muE*dd*dL),0.0);
 		}
-		
+
 	#endif
 	
 		if (min(dot(absorbance,vec3(0.335)),1.0) < 1e-5) break;
 	}
-	return vec4(color, min(dot(absorbance,vec3(0.335)),1.0));
+	#if defined BLISS_PEAKS_ACTIVE && defined RAYMARCH_CLOUDS_WITH_FOG && !defined ReflectedFog && !defined CLOUDS_INFRONT_OF_WORLD && !(defined BLISS_MAIN_VL && defined BLISS_RANGE_EDGE)
+        // The sky and reflection atlas have already integrated the full ray.
+        // A surface clips the same layers at its own distance, including water.
+        if(!openSky && dL>0.001 && cameraPosition.y+max(dVWorld.y,0.)>LAYER0_minHEIGHT) {
+            vec4 cloud=blissCloudScene(dVWorld/dL,dL,dither,WsunVec,LightColor,AmbientColor);
+            color+=cloud.rgb*absorbance;
+            absorbance*=cloud.a;
+        }
+    #endif
+    return vec4(color, min(dot(absorbance,vec3(0.335)),1.0));
 }

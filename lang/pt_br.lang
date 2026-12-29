@@ -503,3 +503,23 @@ screen.Post_Processing.comment = Ajustes relacionados a todos os efeitos de pós
         option.BLEND_FACTOR.comment = Ajuste a dependência de quadros passados. Valores maiores dependem menos em quadros passados, causando uma imagem com rúido. Valores menores dependem mais em quadros passados, causando uma imagem mais borrada.
         option.TAA_UPSCALING.comment = Habilita um upscaling temporal. Isso deixa você ajustar a porcentagem da tela, permitindo que seu jogo mantenha um equilíbrio entre o desempenho e a qualidade de imagem.
         option.SCALE_FACTOR.comment = Ajuste de qual fração da sua resolução é feito o upscale. Abaixo de 0.5 não é nem um pouco recomendado e só existe porque é engraçado:P
+
+
+screen.CloudPeaks = Montanhas de nuvens
+screen.CloudPeaks.comment = Cadeias de cúmulos além da distância de renderização do terreno.
+option.CLOUD_PEAKS = Montanhas de nuvens
+option.CLOUD_PEAKS.comment = Requer nuvens volumétricas e cúmulos grandes. Da origem, olhe para o norte, em direção a X=16384, Z=-98304.
+option.PEAK_FIXED = Prévia na origem
+option.PEAK_FIXED.comment = Exibe uma cadeia na origem do mundo. Olhe para o norte de X=0, Z=60000 com tempo limpo. Desative para a distribuição natural.
+option.RANGE_HEIGHT = Altura do pico (blocos)
+option.RANGE_HEIGHT.comment = Altura acima da base dos cúmulos grandes. Varia com o tempo e o crescimento.
+option.RANGE_LENGTH = Extensão da crista (blocos)
+option.RANGE_LENGTH.comment = Define a extensão dos picos principais. Nuvens baixas se estendem dos dois lados conforme o espaço disponível.
+option.RANGE_SPACING = Espaçamento (blocos)
+option.RANGE_SPACING.comment = As cadeias ficam desencontradas no modo natural. Um espaçamento maior dá mais espaço às nuvens laterais.
+option.RANGE_STEPS = Passos por cadeia
+option.RANGE_STEPS.comment = Mais passos reduzem o ruído de perto e aumentam a carga da GPU.
+option.PEAK_SHADOW = Sombras das montanhas
+option.PEAK_SHADOW.comment = Limita a redução da luz direta e afeta os raios de luz. Use 0 para desativar as sombras adicionais.
+option.RANGE_ALBEDO = Refletância da cordilheira
+option.RANGE_ALBEDO.comment = Aumenta a luz difusa nas nuvens, com picos claros e dourados ao pôr do sol. Desvanece à noite. Use 0 para desativar o reforço.

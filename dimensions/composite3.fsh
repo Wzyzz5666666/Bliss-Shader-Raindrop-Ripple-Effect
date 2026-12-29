@@ -246,6 +246,14 @@ vec3 BlissResolvePuddle(vec3 surface, vec2 uv, float depth, vec4 hit) {
 
 uniform float eyeAltitude;
 
+#ifdef BLISS_RANGE_EDGE
+    uniform sampler2D colortex16;
+    #include "/lib/cloud_range_edge.glsl"
+    #define BLISS_VL_TEXTURE colortex16
+#else
+    #define BLISS_VL_TEXTURE colortex0
+#endif
+
 void main() {
   /* RENDERTARGETS:7,3,17 */
 
@@ -313,9 +321,9 @@ void main() {
   ////// --------------- get volumetrics
   #ifdef TOGGLE_VL_FOG
     #ifdef DISTANT_HORIZONS
-      vec4 vl = BilateralUpscale(colortex0, colortex12, gl_FragCoord.xy, sqrt(texture2D(colortex12,texcoord).a/65000.0));
+      vec4 vl = BilateralUpscale(BLISS_VL_TEXTURE, colortex12, gl_FragCoord.xy, sqrt(texture2D(colortex12,texcoord).a/65000.0));
     #else
-      vec4 vl = BilateralUpscale(colortex0, depthtex0, gl_FragCoord.xy, frDepth);
+      vec4 vl = BilateralUpscale(BLISS_VL_TEXTURE, depthtex0, gl_FragCoord.xy, frDepth);
     #endif
   #else
     vec4 vl = vec4(0,0,0,1);
@@ -342,7 +350,7 @@ void main() {
   ////// --------------- BLEND TRANSLUCENT GBUFFERS 
   //////////// and do border fog on opaque and translucents
 
-  #if defined BorderFog
+  #if defined BorderFog && !defined BLISS_RANGE_EDGE
 
     #ifdef DISTANT_HORIZONS
       float fog = 1.0 - pow(1.0-pow(1.0-min(max(1.0 - linearDistance_cylinder / dhFarPlane,0.0)*3.0,1.0),2.0),2.0);
@@ -379,7 +387,7 @@ void main() {
 
     color = color*(1.0-TranslucentShader.a) + TranslucentShader.rgb; 
 
-    #ifdef BorderFog
+    #if defined BorderFog && !defined BLISS_RANGE_EDGE
       color.rgb = mix(color.rgb, borderFogColor, fog);
     #endif
 
@@ -391,6 +399,12 @@ void main() {
 		reflectionColor = color;
 	}
   }
+
+  #ifdef BLISS_RANGE_EDGE
+    if(swappedDepth<1.0 && isEyeInWater==0){
+        color=blissResolveTerrainClouds(color,texcoord,p3,lightleakfixfast<1.0?lightleakfix:1.);
+    }
+  #endif
 
 ////// --------------- VARIOUS FOG EFFECTS (behind volumetric fog)
 //////////// blindness, nightvision, liquid fogs and misc fogs

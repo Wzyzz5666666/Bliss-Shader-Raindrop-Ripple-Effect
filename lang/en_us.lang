@@ -696,3 +696,23 @@ option.DISTANT_HORIZONS_SHADOWMAP = §c(DO NOT USE IF YOU DO NOT KNOW WHAT THIS 
 option.DISTANT_HORIZONS_SHADOWMAP.comment =  §cTHIS SETTING WILL DESTROY PERFORMANCE THIS WILL MAKE SHADOWS LOOK BLOCKY, FLICKERY, AND LOW DETAIL§r. set shadow distance to 32 chunks (or more). set shadow resolution to 4096 (or more)
 option.TOGGLE_VL_FOG = Toggle Volumetric Fog
 option.TOGGLE_VL_FOG.comment = one big button to just turn all the fog off.
+
+
+screen.CloudPeaks = Cloud Mountains
+screen.CloudPeaks.comment = Mountain ranges of towering cumulus that extend beyond terrain view distance.
+option.CLOUD_PEAKS = Cloud Mountains
+option.CLOUD_PEAKS.comment = Requires volumetric clouds and large cumulus. Look north from spawn toward X=16384, Z=-98304. Disable to restore the original layers.
+option.PEAK_FIXED = Fixed Origin Preview
+option.PEAK_FIXED.comment = One range centered at the world origin. Face north from X=0, Z=60000 in clear weather. Disable for natural placement.
+option.RANGE_HEIGHT = Summit Height (blocks)
+option.RANGE_HEIGHT.comment = Height above the large cumulus base. Local growth and weather affect the summit.
+option.RANGE_LENGTH = Main ridge length (blocks)
+option.RANGE_LENGTH.comment = Sets the length of the main peaks. Low cloud banks extend beyond both ends as spacing allows.
+option.RANGE_SPACING = Spacing (blocks)
+option.RANGE_SPACING.comment = Ranges are staggered in natural mode. Wider spacing gives the outer banks more room.
+option.RANGE_STEPS = Ray Steps
+option.RANGE_STEPS.comment = Maximum steps per range. Higher values reduce close-up grain at a higher GPU cost.
+option.PEAK_SHADOW = Range Shadows
+option.PEAK_SHADOW.comment = Limits additional loss of direct sunlight and affects light shafts. Zero disables added shadows.
+option.RANGE_ALBEDO = Range reflectance
+option.RANGE_ALBEDO.comment = Adds scattered daylight to the range, with a brighter crest and a golden sunset. Fades at night. Set to 0 for the original lighting.

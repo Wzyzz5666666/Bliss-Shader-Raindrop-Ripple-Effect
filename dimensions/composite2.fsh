@@ -76,6 +76,7 @@ float linearizeDepthFast(const in float depth, const in float near, const in flo
 	#define TIMEOFDAYFOG
 	#include "/lib/lightning_stuff.glsl"
 	#include "/lib/volumetricClouds.glsl"
+	#define BLISS_MAIN_VL 1
 	#include "/lib/overworld_fog.glsl"
 #endif
 #ifdef NETHER_SHADER
@@ -348,7 +349,11 @@ float fogPhase2(float lightPoint){
 
 
 void main() {
+#ifdef BLISS_RANGE_EDGE
+/* RENDERTARGETS:16 */
+#else
 /* RENDERTARGETS:0 */
+#endif
 
 	float noise_1 = max(1.0 - R2_dither(),0.0015);
 	float noise_2 = blueNoise();

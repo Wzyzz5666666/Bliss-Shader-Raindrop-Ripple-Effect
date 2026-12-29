@@ -1,8 +1,20 @@
 # 更新记录 · Changelog
 
+## 1229f · 2026-12-29
+
+- Added world-space cloud mountains with adjustable scale, lighting, shadows and sampling. The main ridge extends into lower banks of cumulus on both sides.
+- Staggered neighboring ranges and restored full foreground cloud cover. Improved the view above the clouds and the transition between distant terrain, water and sky.
+- Reduced banding on the mountains and in high, thin clouds. Increased sampling along shallow views through the ordinary cumulus layers.
+- Updated the recommended preset to use the small cumulus base at Y 150. Render Clouds As Fog follows the pack default.
+
+## 1229a–1229b · 2026-12-29
+
+- Staggered the three ground ripple layers and varied the impact locations. Added Randomize Ground Ripples to switch back to the earlier animation.
+- Restored rain-driven cumulus coverage when daily weather is off. Balanced the upper and lower layers at high coverage settings.
+
 ## 1228d · 2026-12-28
 
-本次合并 1228 至 1228d 的修复。开关位置和推荐值见 [README](README.md#设置)。
+本次合并 1228 至 1228d 的修复。开关位置和推荐值见 [README](README.md#controls-and-tuning)。
 
 ### 1228d · 雨水与群系
 

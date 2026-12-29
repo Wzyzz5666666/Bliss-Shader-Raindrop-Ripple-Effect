@@ -20,8 +20,8 @@ const int colortex14Format = RGBA8;					// rg = SSAO and SS-SSS. a = skylightmap
 const int colortex15Format = RGBA8;					// flat normals and vanilla AO
 const int colortex17Format = RGBA16F;				// particle-free reflection history
 const int colortex18Format = RGBA8;				// current-frame particle marker
-#ifdef VOXY
-const int colortex16Format = RGBA16F; // voxy translucent stuff
+#if defined VOXY || defined BLISS_RANGE_EDGE
+const int colortex16Format = RGBA16F; // early Voxy translucents, then atmospheric fog
 #endif
 */
 
@@ -45,7 +45,7 @@ const bool colortex15Clear = false;
 const bool colortex17Clear = false;
 const bool colortex18Clear = true;
 
-#ifdef VOXY
+#if defined VOXY || defined BLISS_RANGE_EDGE
 const bool colortex16Clear = true;
 #endif
 

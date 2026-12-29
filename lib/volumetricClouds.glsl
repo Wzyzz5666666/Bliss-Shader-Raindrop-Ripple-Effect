@@ -67,7 +67,17 @@ float densityAtPos(in vec3 pos){
 }
 
 
+#if defined VOLUMETRIC_CLOUDS && defined CloudLayer1
+#ifdef CLOUD_PEAKS
+    #define BLISS_PEAKS_ACTIVE 1
+    #include "/lib/cloud_peaks.glsl"
+#endif
+#endif
+
 float GetAltostratusDensity(vec3 pos){
+	#ifdef BLISS_PEAKS_ACTIVE
+		pos.xz=blissWorldXZ(pos.xz);
+	#endif
 
 	float Coverage; float Density;
 	// DailyWeather_Alto(Coverage, Density);
@@ -226,6 +236,11 @@ float cloudVol(int layer, in vec3 pos, in vec3 samplePos, in float cov, in int L
 }
 
 float GetCumulusDensity(int layer, in vec3 pos, in int LoD, float minHeight, float maxHeight){
+	#ifdef BLISS_PEAKS_ACTIVE
+		// Keep the foreground and its cast shadows in the same world frame
+		// as the mountains when Iris changes the camera origin.
+		pos.xz=blissWorldXZ(pos.xz);
+	#endif
 
 	vec3 samplePos =  pos*vec3(1.0,1./48.,1.0)/4;
 	
@@ -274,6 +289,10 @@ vec3 DoCloudLighting(
 	// return directLight;
 	return indirectLight + directLight;
 }
+#ifdef BLISS_PEAKS_ACTIVE
+    #include "/lib/cloud_peak_trace.glsl"
+#endif
+
 vec3 rodSample_CLOUD(vec2 Xi)
 {
 	float r = sqrt(1.0f - Xi.x*Xi.y);
@@ -424,6 +443,10 @@ vec3 layerStartingPosition(
 	return position;
 }
 
+#ifdef BLISS_PEAKS_ACTIVE
+    #include "/lib/cloud_range_scene.glsl"
+#endif
+
 vec4 renderClouds(
 	vec3 FragPosition,
 	vec2 Dither,
@@ -435,7 +458,11 @@ vec4 renderClouds(
 		return vec4(0.0,0.0,0.0,1.0);
 	#endif
 
-	float total_extinction = 1.0;
+	#ifdef BLISS_PEAKS_ACTIVE
+        vec3 ray=normalize(mat3(gbufferModelViewInverse)*FragPosition);
+        return blissCloudScene(ray,blissPeakRange,Dither,WsunVec,LightColor,SkyColor);
+    #else
+    float total_extinction = 1.0;
 	vec3 color = vec3(0.0);
 
 	float heightRelativeToClouds = clamp(1.0 - max(cameraPosition.y - LAYER0_minHEIGHT,0.0) / 100.0 ,0.0,1.0);
@@ -447,7 +474,7 @@ vec4 renderClouds(
 	//project pixel position into projected shadowmap space
 	vec4 viewPos = normalize(gbufferModelViewInverse * vec4(FragPosition,1.0) );
 	// maxIT_clouds = int(clamp(maxIT_clouds / sqrt(exp2(viewPos.y)),0.0, maxIT));
-	maxIT_clouds = int(clamp(maxIT_clouds / sqrt(exp2(viewPos.y)),0.0, maxIT));
+	maxIT_clouds = int(clamp(maxIT_clouds / sqrt(exp2(viewPos.y)),0.0, float(maxIT)));
 	// maxIT_clouds = 15;
 
 	vec3 dV_view = normalize(viewPos.xyz);
@@ -603,6 +630,7 @@ vec4 renderClouds(
 		return vec4(color, total_extinction);
 	#endif
 	
+    #endif
 }
 
 #endif
@@ -631,6 +659,9 @@ float GetCloudShadow(vec3 feetPlayerPos){
 	shadow = clamp(shadow,0.0,1.0);
 
 	shadow = exp2((shadow*shadow) * -100.0);
+	#ifdef BLISS_PEAKS_ACTIVE
+		shadow = blissPeakShadow(playerPos, WsunVec, shadow, PEAK_SHADOW);
+	#endif
 
 	return mix(1.0, shadow, CLOUD_SHADOW_STRENGTH);
 	
@@ -640,7 +671,7 @@ float GetCloudShadow(vec3 feetPlayerPos){
 }
 
 
-float GetCloudShadow_VLFOG(vec3 WorldPos, vec3 WorldSpace_sunVec){
+float blissCloudShadowBaseVL(vec3 WorldPos, vec3 WorldSpace_sunVec){
 #ifdef CLOUDS_SHADOWS
 
 	float shadow = 0.0;
@@ -661,10 +692,17 @@ float GetCloudShadow_VLFOG(vec3 WorldPos, vec3 WorldSpace_sunVec){
 	shadow = clamp(shadow,0.0,1.0);
 
 	shadow = exp((shadow*shadow) * -100.0);
-
-	return mix(1.0, shadow, CLOUD_SHADOW_STRENGTH);
+	return shadow;
 
 #else
 	return 1.0;
 #endif
+}
+
+float GetCloudShadow_VLFOG(vec3 WorldPos, vec3 WorldSpace_sunVec){
+	float shadow = blissCloudShadowBaseVL(WorldPos, WorldSpace_sunVec);
+	#if defined BLISS_PEAKS_ACTIVE && defined CLOUDS_SHADOWS
+		shadow = blissPeakShadow(WorldPos, WorldSpace_sunVec, shadow, min(PEAK_SHADOW * 2.35, 0.85));
+	#endif
+	return mix(1.0, shadow, CLOUD_SHADOW_STRENGTH);
 }

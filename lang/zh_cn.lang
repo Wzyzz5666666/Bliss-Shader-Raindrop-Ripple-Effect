@@ -805,3 +805,23 @@ option.CLOUD_SHADOW_STRENGTH=云影强度
 
 #DH settings
     option.DH_OVERDRAW_PREVENTION=防止过度绘制
+
+
+screen.CloudPeaks = 云山
+screen.CloudPeaks.comment = 沿地平线展开的巨型积云山脉。坐标与区块加载距离相互独立。
+option.CLOUD_PEAKS = 体积云山
+option.CLOUD_PEAKS.comment = 需要体积云和大积云。默认在 X=16384、Z=-98304 附近有一条山脉，从原点附近向北看。关闭可恢复原有云层。
+option.PEAK_FIXED = 原点固定样例
+option.PEAK_FIXED.comment = 只保留位于世界原点的一条云山。晴天从 X=0、Z=60000 向北看。关闭后恢复自然分布。
+option.RANGE_HEIGHT = 主峰高度（格）
+option.RANGE_HEIGHT.comment = 从大积云底部向上计算。峰高还受每组云的生长状态和天气影响。
+option.RANGE_LENGTH = 主脊长度（格）
+option.RANGE_LENGTH.comment = 控制主峰与次峰所在的山脊。低矮的云带沿两翼继续延伸，随区域间距调整。
+option.RANGE_SPACING = 区域间距（格）
+option.RANGE_SPACING.comment = 自然模式让云山交错分布。间距越大，两翼可延伸的空间越长。
+option.RANGE_STEPS = 云山采样步数
+option.RANGE_STEPS.comment = 视线穿过一组云山时的最大采样步数。提高可减少飞近时的噪点，也会增加显卡负担。
+option.PEAK_SHADOW = 云山阴影强度
+option.PEAK_SHADOW.comment = 限制云山对地面直射光的额外遮挡，同时影响体积光。设为 0 可关闭新增投影。
+option.RANGE_ALBEDO = 云山反光强度
+option.RANGE_ALBEDO.comment = 单独控制云山的日光散射补光。峰顶偏亮，日落时渐染金色，夜间淡出。设为 0 可关闭额外补光。
